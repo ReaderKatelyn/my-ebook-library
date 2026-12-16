@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="由 Calibre 書庫整理而成的個人藏書目錄。">
+<title>我的藏書目錄</title><link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="favicon.png"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">MY PERSONAL LIBRARY</div>
+    <div class="hero-title-row"><div><h1 id="site-title">我的藏書目錄</h1><p class="subtitle">一份由 Calibre 書庫整理而成的個人書目。</p></div>
+    <button id="open-settings" class="settings-button" type="button" aria-label="網站設定" title="網站設定">⚙</button></div>
+    <div class="hero-total"><strong id="total-count">—</strong><span>本藏書</span></div>
+  </div>
+</header>
+<main class="main-wrap">
+  <section class="stats-grid" aria-label="藏書統計">
+    <article class="stat-card"><span class="stat-label">藏書總數</span><strong id="stat-total">—</strong></article>
+    <article class="stat-card"><span class="stat-label" id="stat-read-label">已閱讀</span><strong id="stat-read">—</strong></article>
+    <article class="stat-card"><span class="stat-label">收藏平台</span><strong id="stat-platforms">—</strong></article>
+    <article class="stat-card"><span class="stat-label">使用標籤</span><strong id="stat-tags">—</strong></article>
+  </section>
+  <section class="recent-grid">
+    <article class="recent-panel"><div class="section-heading"><h2 id="recent-added-title">最近加入</h2><span>依加入時間</span></div><div id="recent-added" class="recent-list"><span class="muted">載入中……</span></div></article>
+    <article class="recent-panel"><div class="section-heading"><h2 id="recent-read-title">最近讀完</h2><span>依完讀日期</span></div><div id="recent-read" class="recent-list"><span class="muted">載入中……</span></div></article>
+  </section>
+  <section class="library-section" id="library">
+    <div class="library-heading"><div><div class="eyebrow small-eyebrow">THE COLLECTION</div><h2>完整書庫</h2></div><span id="result-count" class="result-count">載入書目中……</span></div>
+    <div class="toolbar">
+      <label class="search-wrap"><span class="sr-only">搜尋書籍</span><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜尋書名、作者、出版社、ISBN……" autocomplete="off"></label>
+      <select id="platform-filter" aria-label="依平台篩選"><option value="">所有平台</option></select>
+      <select id="tag-filter" aria-label="依標籤篩選"><option value="">所有標籤</option></select>
+      <select id="language-filter" aria-label="依語言篩選"><option value="">所有語言</option></select>
+      <select id="read-filter" aria-label="依閱讀狀態篩選"><option value="">全部閱讀狀態</option><option value="read">已閱讀</option><option value="unread">尚未標記已閱讀</option></select>
+      <select id="sort" aria-label="排序方式"><option value="title">依書名排序</option><option value="author">依作者排序</option><option value="added">依加入日期（新→舊）</option><option value="read">依閱讀日期（新→舊）</option><option value="rating">依評分（高→低）</option></select>
+    </div>
+    <div class="list-tools"><span id="page-summary" class="muted">—</span><label class="page-size-label">每頁顯示<select id="page-size"><option value="30">30 本</option><option value="50">50 本</option><option value="100">100 本</option></select></label></div>
+    <section id="books" class="book-grid" aria-live="polite"></section><p id="empty" class="empty-state" hidden>找不到符合條件的書籍，試試調整搜尋或篩選條件。</p><nav id="pagination" class="pagination" aria-label="書籍分頁"></nav>
+  </section>
+</main>
+<footer>資料來源：Calibre 匯出目錄。此網站不包含電子書檔案。<br><span class="icon-credit">圖示來源：<a href="https://www.flaticon.com/free-icons/library" title="library icons" target="_blank" rel="noopener noreferrer">Library icons created by vectorsmarket15 - Flaticon</a></span></footer>
+<dialog id="book-dialog" class="book-dialog"><form method="dialog"><button class="dialog-close" aria-label="關閉">×</button></form><div id="dialog-content"></div></dialog>
+<dialog id="settings-dialog" class="settings-dialog">
+  <form method="dialog"><button class="dialog-close" aria-label="關閉">×</button></form>
+  <div class="settings-content">
+    <div class="eyebrow small-eyebrow">PERSONALIZE</div><h2>網站設定</h2>
+    <p class="settings-intro">這些設定只影響目前瀏覽器的顯示，不會修改 Calibre 原始書庫。</p>
+    <label>網站標題<input id="setting-title" type="text" maxlength="40"></label>
+    <label>已閱讀的顯示名稱<input id="setting-read-label" type="text" maxlength="20"></label>
+    <label>最近加入區塊名稱<input id="setting-recent-added" type="text" maxlength="20"></label>
+    <label>最近閱讀區塊名稱<input id="setting-recent-read" type="text" maxlength="20"></label>
+    <label>每頁預設顯示<select id="setting-page-size"><option value="30">30 本</option><option value="50">50 本</option><option value="100">100 本</option></select></label>
+    <label>最近紀錄各顯示幾本<select id="setting-recent-count"><option value="4">4 本</option><option value="5">5 本</option><option value="8">8 本</option><option value="10">10 本</option></select></label>
+    <div class="settings-actions"><button id="reset-settings" type="button" class="secondary-button">恢復預設</button><button id="save-settings" type="button" class="primary-button">儲存設定</button></div>
+    <p id="settings-saved" class="settings-saved" role="status"></p>
+  </div>
+</dialog>
+<script src="app.js"></script>
+</body></html>
