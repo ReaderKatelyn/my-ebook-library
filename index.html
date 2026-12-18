@@ -8,25 +8,25 @@
 <body>
 <header class="hero">
   <div class="hero-inner">
-    <div class="eyebrow">MY PERSONAL LIBRARY</div>
+    <div class="hero-art hero-art-left" aria-hidden="true"><img src="site-assets/ornaments/ornament_flower_coral.png" alt=""></div>\n    <div class="hero-art hero-art-right" aria-hidden="true"><img src="site-assets/ornaments/ornament_bird_berry.png" alt=""></div>\n    <div class="eyebrow">MY PERSONAL LIBRARY</div>
     <div class="hero-title-row"><div><h1 id="site-title">我的藏書目錄</h1><p class="subtitle">一份由 Calibre 書庫整理而成的個人書目。</p></div>
     <button id="open-settings" class="settings-button" type="button" aria-label="網站設定" title="網站設定">⚙</button></div>
     <div class="hero-total"><strong id="total-count">—</strong><span>本藏書</span></div>
   </div>
 </header>
 <main class="main-wrap">
-  <section class="stats-grid" aria-label="藏書統計">
+  <section class="stats-grid botanical-stats" aria-label="藏書統計">
     <article class="stat-card"><span class="stat-label">藏書總數</span><strong id="stat-total">—</strong></article>
     <article class="stat-card"><span class="stat-label" id="stat-read-label">已閱讀</span><strong id="stat-read">—</strong></article>
     <article class="stat-card"><span class="stat-label">收藏平台</span><strong id="stat-platforms">—</strong></article>
     <article class="stat-card"><span class="stat-label">使用標籤</span><strong id="stat-tags">—</strong></article>
   </section>
-  <section class="recent-grid">
+  <div class="botanical-divider" aria-hidden="true"><img src="site-assets/ornaments/ornament_divider_botanical.png" alt=""></div>\n  <section class="recent-grid">
     <article class="recent-panel"><div class="section-heading"><h2 id="recent-added-title">最近加入</h2><span>依加入時間</span></div><div id="recent-added" class="recent-list"><span class="muted">載入中……</span></div></article>
     <article class="recent-panel"><div class="section-heading"><h2 id="recent-read-title">最近讀完</h2><span>依完讀日期</span></div><div id="recent-read" class="recent-list"><span class="muted">載入中……</span></div></article>
   </section>
-  <section class="library-section" id="library">
-    <div class="library-heading"><div><div class="eyebrow small-eyebrow">THE COLLECTION</div><h2>完整書庫</h2></div><span id="result-count" class="result-count">載入書目中……</span></div>
+  <div class="botanical-divider library-divider" aria-hidden="true"><img src="site-assets/ornaments/ornament_divider_simple.png" alt=""></div>\n  <section class="library-section" id="library">
+    <div class="library-heading"><div><div class="eyebrow small-eyebrow">THE COLLECTION</div><h2>完整書庫</h2></div><img class="library-sprig" src="site-assets/ornaments/ornament_flower_sprig.png" alt="" aria-hidden="true"><span id="result-count" class="result-count">載入書目中……</span></div>
     <div class="toolbar">
       <label class="search-wrap"><span class="sr-only">搜尋書籍</span><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜尋書名、作者、出版社、ISBN……" autocomplete="off"></label>
       <select id="platform-filter" aria-label="依平台篩選"><option value="">所有平台</option></select>

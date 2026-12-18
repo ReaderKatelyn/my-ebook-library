@@ -9,10 +9,10 @@ const languageNames = {zho:"中文",chi:"中文",eng:"英文",jpn:"日文",kor:"
 const value = (b,k) => (b[k] || "").trim();
 const splitTags = s => (s || "").split(/,\s*/).map(x=>x.trim()).filter(Boolean);
 const safeDate = raw => { if(!raw)return ""; const d=new Date(raw.trim()); if(Number.isNaN(d.getTime()))return ""; return new Intl.DateTimeFormat("zh-TW",{year:"numeric",month:"2-digit",day:"2-digit"}).format(d); };
-function getSettings(){try{return {...DEFAULTS,...JSON.parse(localStorage.getItem("calibre-booksite-v5-settings")||"{}")};}catch(_){return {...DEFAULTS};}}
-function saveSettingsObject(s){try{localStorage.setItem("calibre-booksite-v5-settings",JSON.stringify(s));}catch(_){}}
-function rememberSetting(k,v){try{localStorage.setItem("calibre-booksite-v5-"+k,String(v));}catch(_){}}
-function getSetting(k,f){try{return localStorage.getItem("calibre-booksite-v5-"+k)||f;}catch(_){return f;}}
+function getSettings(){try{return {...DEFAULTS,...JSON.parse(localStorage.getItem("calibre-booksite-v6-settings")||"{}")};}catch(_){return {...DEFAULTS};}}
+function saveSettingsObject(s){try{localStorage.setItem("calibre-booksite-v6-settings",JSON.stringify(s));}catch(_){}}
+function rememberSetting(k,v){try{localStorage.setItem("calibre-booksite-v6-"+k,String(v));}catch(_){}}
+function getSetting(k,f){try{return localStorage.getItem("calibre-booksite-v6-"+k)||f;}catch(_){return f;}}
 function addOptions(el,vals,formatter=x=>x){[...new Set(vals.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant")).forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=formatter(x);el.appendChild(o);});}
 function setStats(){ $("total-count").textContent=allBooks.length.toLocaleString();$("stat-total").textContent=allBooks.length.toLocaleString();$("stat-read").textContent=allBooks.filter(b=>value(b,"read_date")).length.toLocaleString();$("stat-platforms").textContent=new Set(allBooks.map(b=>value(b,"platform")).filter(Boolean)).size;$("stat-tags").textContent=new Set(allBooks.flatMap(b=>splitTags(value(b,"tags")))).size; }
 function applySettings(){
@@ -67,15 +67,23 @@ async function loadPublicDefaults(){
   console.warn("網站預設設定載入失敗，改用內建預設值。",error);
  }
 }
+function bindDialogBackdropClose(){
+ const dialog=$("book-dialog");
+ dialog.addEventListener("click",event=>{
+  // Native dialog backdrop clicks target the dialog itself, not its contents.
+  if(event.target===dialog) dialog.close();
+ });
+}
 async function init(){
  await loadPublicDefaults();
  const saved=getSetting("page-size",getSettings().pageSize);
  pageSize=[30,50,100].includes(Number(saved))?Number(saved):Number(getSettings().pageSize);
  $("page-size").value=String(pageSize);
  const savedSort=getSetting("sort",getSettings().sort);if(["title","author","added","read","rating"].includes(savedSort))$("sort").value=savedSort;
+ bindDialogBackdropClose();
  $("open-settings").addEventListener("click",()=>{fillSettingsForm();$("settings-saved").textContent="";$("settings-dialog").showModal();});
  $("save-settings").addEventListener("click",saveSettings);
- $("reset-settings").addEventListener("click",()=>{try{localStorage.removeItem("calibre-booksite-v5-settings");localStorage.removeItem("calibre-booksite-v5-page-size");localStorage.removeItem("calibre-booksite-v5-sort");}catch(_){}fillSettingsForm();saveSettings();$("settings-saved").textContent="已恢復網站發布者設定。";});
+ $("reset-settings").addEventListener("click",()=>{try{localStorage.removeItem("calibre-booksite-v6-settings");localStorage.removeItem("calibre-booksite-v6-page-size");localStorage.removeItem("calibre-booksite-v6-sort");}catch(_){}fillSettingsForm();saveSettings();$("settings-saved").textContent="已恢復網站發布者設定。";});
  try{
   const response=await fetch("books.json");
   if(!response.ok)throw Error("找不到 books.json");
