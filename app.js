@@ -74,7 +74,18 @@ function bindDialogBackdropClose(){
   if(event.target===dialog) dialog.close();
  });
 }
+
+function removeEscapedNewlineArtifacts(){
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ const remove=[];
+ while(walker.nextNode()){
+  const node=walker.currentNode;
+  if(/^(?:\\n)+$/.test(node.nodeValue.trim())) remove.push(node);
+ }
+ remove.forEach(node=>node.remove());
+}
 async function init(){
+ removeEscapedNewlineArtifacts();
  await loadPublicDefaults();
  const saved=getSetting("page-size",getSettings().pageSize);
  pageSize=[30,50,100].includes(Number(saved))?Number(saved):Number(getSettings().pageSize);
