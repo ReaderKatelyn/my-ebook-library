@@ -8,6 +8,79 @@ let DEFAULTS = {
 const languageNames = {zho:"中文",chi:"中文",eng:"英文",jpn:"日文",kor:"韓文"};
 const value = (b,k) => (b[k] || "").trim();
 const splitTags = s => (s || "").split(/,\s*/).map(x=>x.trim()).filter(Boolean);
+const splitAuthors = s => (s || "").split(/\s*(?:&|、|；|;)\s*|\s*,\s*/).map(x=>x.trim()).filter(Boolean);
+const splitPublishers = s => (s || "").split(/\s*(?:&|、|；|;)\s*/).map(x=>x.trim()).filter(Boolean);
+let activeQuickFilter = {authors:[], tags:[], publishers:[], series:null, authorMode:"or", tagMode:"or", publisherMode:"or"};
+function setQuickFilter(type, name){
+ if(type==="author"){
+  if(!activeQuickFilter.authors.includes(name)) activeQuickFilter.authors.push(name);
+  activeQuickFilter.series=null;
+  $("sort").value="added";
+ }else if(type==="tag"){
+  if(!activeQuickFilter.tags.includes(name)) activeQuickFilter.tags.push(name);
+  activeQuickFilter.series=null;
+  $("tag-filter").value="";
+ }else if(type==="publisher"){
+  if(!activeQuickFilter.publishers.includes(name)) activeQuickFilter.publishers.push(name);
+  activeQuickFilter.series=null;
+ }else if(type==="series"){
+  activeQuickFilter.series=name;
+  activeQuickFilter.authors=[];
+  activeQuickFilter.tags=[];
+  activeQuickFilter.publishers=[];
+  $("tag-filter").value="";
+ }
+ $("search").value="";
+ $("platform-filter").value="";
+ $("language-filter").value="";
+ $("read-filter").value="";
+ resetPage();
+ renderQuickFilter();
+ $("library").scrollIntoView({behavior:"smooth",block:"start"});
+}
+function renderQuickFilter(){
+ let bar=$("quick-filter-status");
+ if(!bar){
+  bar=document.createElement("div");bar.id="quick-filter-status";bar.className="quick-filter-status";
+  const toolbar=document.querySelector(".toolbar");toolbar.parentNode.insertBefore(bar,toolbar);
+ }
+ bar.replaceChildren();
+ const has=activeQuickFilter.authors.length||activeQuickFilter.tags.length||activeQuickFilter.publishers.length||activeQuickFilter.series;
+ if(!has){bar.hidden=true;return;}
+ bar.hidden=false;
+ const addGroup=(label,items,key,modeKey)=>{
+  if(!items.length)return;
+  const group=document.createElement("div");group.className="quick-filter-group";
+  const heading=document.createElement("span");heading.className="quick-filter-label";heading.textContent=label;group.appendChild(heading);
+  items.forEach(name=>{
+   const chip=document.createElement("button");chip.type="button";chip.className="quick-filter-chip";chip.textContent=name+" ×";
+   chip.setAttribute("aria-label",`移除${label}${name}`);
+   chip.addEventListener("click",()=>{activeQuickFilter[key]=activeQuickFilter[key].filter(x=>x!==name);renderQuickFilter();resetPage();});
+   group.appendChild(chip);
+  });
+  if(items.length>1){
+   const mode=document.createElement("button");mode.type="button";mode.className="quick-filter-mode";
+   mode.textContent=activeQuickFilter[modeKey]==="or"?"符合任一（OR）":"符合全部（AND）";
+   mode.title="點擊切換 OR／AND";
+   mode.addEventListener("click",()=>{activeQuickFilter[modeKey]=activeQuickFilter[modeKey]==="or"?"and":"or";renderQuickFilter();resetPage();});
+   group.appendChild(mode);
+  }
+  bar.appendChild(group);
+ };
+ addGroup("作者",activeQuickFilter.authors,"authors","authorMode");
+ addGroup("標籤",activeQuickFilter.tags,"tags","tagMode");
+ addGroup("出版社",activeQuickFilter.publishers,"publishers","publisherMode");
+ if(activeQuickFilter.series){
+  const group=document.createElement("div");group.className="quick-filter-group";
+  const label=document.createElement("span");label.className="quick-filter-label";label.textContent="系列";
+  const chip=document.createElement("button");chip.type="button";chip.className="quick-filter-chip";chip.textContent=activeQuickFilter.series+" ×";
+  chip.addEventListener("click",()=>{activeQuickFilter.series=null;renderQuickFilter();resetPage();});
+  group.append(label,chip);bar.appendChild(group);
+ }
+ const clear=document.createElement("button");clear.type="button";clear.className="quick-filter-clear";clear.textContent="清除全部篩選 ×";
+ clear.addEventListener("click",()=>{activeQuickFilter={authors:[],tags:[],publishers:[],series:null,authorMode:"or",tagMode:"or",publisherMode:"or"};$("tag-filter").value="";renderQuickFilter();resetPage();});
+ bar.appendChild(clear);
+}
 const safeDate = raw => { if(!raw)return ""; const d=new Date(raw.trim()); if(Number.isNaN(d.getTime()))return ""; return new Intl.DateTimeFormat("zh-TW",{year:"numeric",month:"2-digit",day:"2-digit"}).format(d); };
 function getSettings(){try{return {...DEFAULTS,...JSON.parse(localStorage.getItem("calibre-booksite-v6-settings")||"{}")};}catch(_){return {...DEFAULTS};}}
 function saveSettingsObject(s){try{localStorage.setItem("calibre-booksite-v6-settings",JSON.stringify(s));}catch(_){}}
@@ -20,17 +93,147 @@ function applySettings(){
  $("stat-read-label").textContent=s.readLabel; $("read-filter").options[1].textContent=s.readLabel;
  $("recent-added-title").textContent=s.recentAddedTitle; $("recent-read-title").textContent=s.recentReadTitle;
 }
+
+ function renderRichContent(container, raw){
+  // Normalize escaped HTML sometimes found in Calibre descriptions.
+  const original=String(raw||"")
+    .replace(/\r\n?/g,"\n")
+    .replace(/\\([<>])/g,"$1")
+    .trim();
+  const hasMarkup=/<(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(original)
+    || /&lt;\/?(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(original);
+  const decodedMarkup=hasMarkup
+    ? original.replace(/&lt;(?=\/?(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b)/gi,"<").replace(/&gt;/gi,">")
+    : original;
+  const source=hasMarkup?decodedMarkup:original
+    .replace(/(?:\u00a0[ \t]*){2,}/g,"\n\n")
+    .replace(/ {3,}/g,"\n\n");
+  if(!source)return;
+  const hasHtml=/<(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(source);
+  const allowed=new Set(["DIV","P","BR","H1","H2","H3","H4","H5","H6","UL","OL","LI","STRONG","B","EM","I","BLOCKQUOTE","A","HR","PRE","CODE"]);
+  const safeHref=u=>/^https?:\/\//i.test(u||"") || /^mailto:/i.test(u||"");
+  function inline(parent,s){
+   const re=/(\*\*[\s\S]+?\*\*|__[\s\S]+?__|(?<!\*)\*[^*\n]+\*(?!\*)|(?<!_)_[^_\n]+_(?!_)|`[^`\n]+`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\))/g;
+   let last=0,m;
+   while((m=re.exec(s))){
+    if(m.index>last)parent.appendChild(document.createTextNode(s.slice(last,m.index)));
+    const token=m[0];let el;
+    if(token.startsWith("**")||token.startsWith("__")){el=document.createElement("strong");el.textContent=token.slice(2,-2);}
+    else if(token.startsWith("*")||token.startsWith("_")){el=document.createElement("em");el.textContent=token.slice(1,-1);}
+    else if(token.startsWith("`")){el=document.createElement("code");el.textContent=token.slice(1,-1);}
+    else {el=document.createElement("a");el.textContent=m[2];el.href=m[3];el.target="_blank";el.rel="noopener noreferrer";}
+    parent.appendChild(el);last=re.lastIndex;
+   }
+   if(last<s.length)parent.appendChild(document.createTextNode(s.slice(last)));
+  }
+  if(hasHtml && typeof DOMParser!=="undefined"){
+   const parsed=new DOMParser().parseFromString(source,"text/html");
+
+   // Calibre sometimes exports an entire description as one <p>, using repeated
+   // non-breaking spaces as paragraph separators. Restore those boundaries before
+   // copying the safe HTML tree; keep ordinary single spaces untouched.
+   parsed.body.querySelectorAll("p").forEach(node=>{
+    if([...node.children].some(child=>!["BR"].includes(child.tagName))) return;
+    const text=node.textContent||"";
+    const parts=text
+      .replace(/\u00a0/g,"\u00a0")
+      .split(/(?:\u00a0[ \t]*){2,}|[ \t]{3,}|\s*\n\s*\n\s*/g)
+      .map(part=>part.trim()).filter(Boolean);
+    if(parts.length<2) return;
+    const fragment=document.createDocumentFragment();
+    parts.forEach(part=>{
+     if(/^▋/.test(part)){
+      const h=document.createElement("h3");h.textContent=part.replace(/^▋\s*/,"");fragment.appendChild(h);
+     }else{
+      const p=document.createElement("p");p.textContent=part;fragment.appendChild(p);
+     }
+    });
+    node.replaceWith(fragment);
+   });
+
+   function copyChildren(from,to){
+    [...from.childNodes].forEach(node=>{
+     if(node.nodeType===3){to.appendChild(document.createTextNode(node.nodeValue));return;}
+     if(node.nodeType!==1)return;
+     const tag=node.tagName;
+     if(!allowed.has(tag)){copyChildren(node,to);return;}
+     const el=document.createElement(tag.toLowerCase());
+     if(tag==="A"){const href=node.getAttribute("href");if(safeHref(href)){el.href=href;el.target="_blank";el.rel="noopener noreferrer";}}
+     copyChildren(node,el);to.appendChild(el);
+    });
+   }
+   copyChildren(parsed.body,container);
+   return;
+  }
+  const lines=source.split("\n");
+  let paragraph=[],list=null;
+  const flush=()=>{if(!paragraph.length)return;const p=document.createElement("p");inline(p,paragraph.join(" "));container.appendChild(p);paragraph=[];};
+  lines.forEach(line=>{
+   const t=line.trim();
+   if(!t){flush();if(list){list=null;}return;}
+   const heading=t.match(/^(#{1,6})\s+(.+)$/);
+   if(heading){flush();list=null;const h=document.createElement("h"+Math.min(4,heading[1].length));inline(h,heading[2]);container.appendChild(h);return;}
+   const item=t.match(/^[-*+]\s+(.+)$/);
+   if(item){flush();if(!list){list=document.createElement("ul");container.appendChild(list);}const li=document.createElement("li");inline(li,item[1]);list.appendChild(li);return;}
+   if(list)list=null;
+   if(paragraph.length && / {2,}$/.test(paragraph[paragraph.length-1])){const p=document.createElement("p");paragraph.forEach((part,i)=>{if(i)p.appendChild(document.createElement("br"));inline(p,part.trimEnd());});container.appendChild(p);paragraph=[];}
+   paragraph.push(line.trim());
+  });
+  flush();
+ }
+
 function openBook(book){
  const dialog=$("book-dialog"),root=$("dialog-content");root.replaceChildren();
  const body=document.createElement("div");body.className="dialog-body";const coverCol=document.createElement("div");
  if(book.cover){const img=document.createElement("img");img.className="dialog-cover";img.src=book.cover;img.alt=value(book,"title");coverCol.appendChild(img);}else{const n=document.createElement("div");n.className="dialog-no-cover";n.textContent="尚無封面";coverCol.appendChild(n);}
  const details=document.createElement("div"),title=document.createElement("h2");title.className="dialog-title";title.textContent=value(book,"title")||"（未命名）";
- const author=document.createElement("div");author.className="dialog-author";author.textContent=value(book,"authors")||"作者未記載";
+ const author=document.createElement("div");author.className="dialog-author";
+ const authorNames=splitAuthors(value(book,"authors"));
+ if(authorNames.length){
+  authorNames.forEach((name,i)=>{
+   if(i) author.append("、");
+   const link=document.createElement("button");link.type="button";link.className="detail-link";link.textContent=name;
+   link.addEventListener("click",()=>{if(dialog.open)dialog.close();setQuickFilter("author",name);});
+   author.appendChild(link);
+  });
+ }else author.textContent="作者未記載";
  const dl=document.createElement("dl");dl.className="detail-list";
- const fields=[["出版社",value(book,"publisher")],["ISBN",value(book,"isbn")],["出版日期",safeDate(value(book,"pubdate"))],["收藏平台",value(book,"platform")],["標籤",splitTags(value(book,"tags")).join("、")],["語言",value(book,"languages").split(",").map(x=>languageNames[x.trim()]||x.trim()).filter(Boolean).join("、")],["閱讀日期",safeDate(value(book,"read_date"))],["加入書庫",safeDate(value(book,"added"))],["評分",value(book,"rating")?`${"★".repeat(Math.max(0,Math.min(5,Number(value(book,"rating")))))}${"☆".repeat(Math.max(0,5-Math.min(5,Number(value(book,"rating")))))}`:""],["系列",value(book,"series")?`${value(book,"series")}${value(book,"series_index")?`（${value(book,"series_index")}）`:""}`:""],["格式",value(book,"formats").toUpperCase()]].filter(x=>x[1]);
- fields.forEach(([k,v])=>{const dt=document.createElement("dt");dt.textContent=k;const dd=document.createElement("dd");dd.textContent=v;dl.append(dt,dd);});
+ const fields=[["出版社",value(book,"publisher")],["ISBN",value(book,"isbn")],["出版日期",safeDate(value(book,"pubdate"))],["收藏平台",value(book,"platform")],["語言",value(book,"languages").split(",").map(x=>languageNames[x.trim()]||x.trim()).filter(Boolean).join("、")],["閱讀日期",safeDate(value(book,"read_date"))],["加入書庫",safeDate(value(book,"added"))],["評分",value(book,"rating")?`${"★".repeat(Math.max(0,Math.min(5,Number(value(book,"rating")))))}${"☆".repeat(Math.max(0,5-Math.min(5,Number(value(book,"rating")))))}`:""],["系列",value(book,"series")?`${value(book,"series")}${value(book,"series_index")?`（${value(book,"series_index")}）`:""}`:""],["格式",value(book,"formats").toUpperCase()]].filter(x=>x[1]);
+ fields.forEach(([k,v])=>{
+  const dt=document.createElement("dt");dt.textContent=k;
+  const dd=document.createElement("dd");
+  if(k==="系列" && value(book,"series")){
+   const link=document.createElement("button");link.type="button";link.className="detail-link";link.textContent=v;
+   link.addEventListener("click",()=>{if(dialog.open)dialog.close();setQuickFilter("series",value(book,"series"));});
+   dd.appendChild(link);
+  }else if(k==="出版社"){
+   splitPublishers(v).forEach((name,i)=>{
+    if(i)dd.append("、");
+    const link=document.createElement("button");link.type="button";link.className="detail-link";link.textContent=name;
+    link.addEventListener("click",()=>{if(dialog.open)dialog.close();setQuickFilter("publisher",name);});
+    dd.appendChild(link);
+   });
+  }else dd.textContent=v;
+  dl.append(dt,dd);
+ });
+ const tags=splitTags(value(book,"tags"));
+ if(tags.length){
+  const dt=document.createElement("dt");dt.textContent="標籤";
+  const dd=document.createElement("dd");dd.className="detail-tags";
+  tags.forEach(tag=>{
+   const button=document.createElement("button");
+   button.type="button";button.className="detail-tag";button.textContent=tag;
+   button.setAttribute("aria-label",`以「${tag}」篩選書籍`);
+   button.addEventListener("click",()=>{
+    if(dialog.open)dialog.close();
+    setQuickFilter("tag",tag);
+   });
+   dd.appendChild(button);
+  });
+  dl.append(dt,dd);
+ }
  details.append(title,author,dl);
- if(value(book,"comments")){const sec=document.createElement("section");sec.className="detail-comments";const h=document.createElement("h3");h.textContent="內容簡介／備註";const p=document.createElement("p");p.textContent=value(book,"comments");sec.append(h,p);details.appendChild(sec);}
+ if(value(book,"comments")){const sec=document.createElement("section");sec.className="detail-comments";const h=document.createElement("h3");h.textContent="內容簡介／備註";const content=document.createElement("div");content.className="rich-content";renderRichContent(content,value(book,"comments"));sec.append(h,content);details.appendChild(sec);}
  body.append(coverCol,details);root.appendChild(body);if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","open");
 }
 function addRecentList(targetId,books,dateKey){const root=$(targetId);root.replaceChildren();if(!books.length){const s=document.createElement("span");s.className="muted";s.textContent="目前沒有紀錄";root.appendChild(s);return;}
@@ -38,8 +241,22 @@ function addRecentList(targetId,books,dateKey){const root=$(targetId);root.repla
 function renderOverview(){const count=Number(getSettings().recentCount)||4;const added=[...allBooks].filter(b=>value(b,"added")).sort((a,b)=>value(b,"added").localeCompare(value(a,"added"))).slice(0,count);const read=[...allBooks].filter(b=>value(b,"read_date")).sort((a,b)=>value(b,"read_date").localeCompare(value(a,"read_date"))).slice(0,count);addRecentList("recent-added",added,"added");addRecentList("recent-read",read,"read_date");}
 function filteredBooks(){
  const q=$("search").value.trim().toLocaleLowerCase(),p=$("platform-filter").value,t=$("tag-filter").value,l=$("language-filter").value,r=$("read-filter").value,s=$("sort").value;
- let list=allBooks.filter(b=>{const hay=[value(b,"title"),value(b,"authors"),value(b,"publisher"),value(b,"isbn"),value(b,"comments"),value(b,"tags"),value(b,"series")].join(" ").toLocaleLowerCase();const langs=value(b,"languages").split(",").map(x=>x.trim());return(!q||hay.includes(q))&&(!p||value(b,"platform")===p)&&(!t||splitTags(value(b,"tags")).includes(t))&&(!l||langs.includes(l))&&(!r||(r==="read"?!!value(b,"read_date"):!value(b,"read_date")));});
- list.sort((a,b)=>s==="author"?value(a,"authors").localeCompare(value(b,"authors"),"zh-Hant"):s==="added"?value(b,"added").localeCompare(value(a,"added")):s==="read"?value(b,"read_date").localeCompare(value(a,"read_date")):s==="rating"?Number(value(b,"rating")||0)-Number(value(a,"rating")||0):value(a,"title").localeCompare(value(b,"title"),"zh-Hant"));return list;
+ let list=allBooks.filter(b=>{
+  const hay=[value(b,"title"),value(b,"authors"),value(b,"publisher"),value(b,"isbn"),value(b,"comments"),value(b,"tags"),value(b,"series")].join(" ").toLocaleLowerCase();
+  const langs=value(b,"languages").split(",").map(x=>x.trim());
+  const bookAuthors=splitAuthors(value(b,"authors")),bookTags=splitTags(value(b,"tags")),bookPublishers=splitPublishers(value(b,"publisher"));
+  const authorMatch=!activeQuickFilter.authors.length||(activeQuickFilter.authorMode==="or"?activeQuickFilter.authors.some(x=>bookAuthors.includes(x)):activeQuickFilter.authors.every(x=>bookAuthors.includes(x)));
+  const tagMatch=!activeQuickFilter.tags.length||(activeQuickFilter.tagMode==="or"?activeQuickFilter.tags.some(x=>bookTags.includes(x)):activeQuickFilter.tags.every(x=>bookTags.includes(x)));
+  const publisherMatch=!activeQuickFilter.publishers.length||(activeQuickFilter.publisherMode==="or"?activeQuickFilter.publishers.some(x=>bookPublishers.includes(x)):activeQuickFilter.publishers.every(x=>bookPublishers.includes(x)));
+  const seriesMatch=!activeQuickFilter.series||value(b,"series")===activeQuickFilter.series;
+  return authorMatch&&tagMatch&&publisherMatch&&seriesMatch&&(!q||hay.includes(q))&&(!p||value(b,"platform")===p)&&(!t||bookTags.includes(t))&&(!l||langs.includes(l))&&(!r||(r==="read"?!!value(b,"read_date"):!value(b,"read_date")));
+ });
+ if(activeQuickFilter.series){
+  list.sort((a,b)=>(Number.parseFloat(value(a,"series_index"))||999999)-(Number.parseFloat(value(b,"series_index"))||999999)||value(a,"title").localeCompare(value(b,"title"),"zh-Hant"));
+ }else{
+  list.sort((a,b)=>s==="author"?value(a,"authors").localeCompare(value(b,"authors"),"zh-Hant"):s==="added"?value(b,"added").localeCompare(value(a,"added")):s==="read"?value(b,"read_date").localeCompare(value(a,"read_date")):s==="rating"?Number(value(b,"rating")||0)-Number(value(a,"rating")||0):value(a,"title").localeCompare(value(b,"title"),"zh-Hant"));
+ }
+ return list;
 }
 function makeCard(book){const b=document.createElement("button");b.type="button";b.className="book-card";const c=document.createElement("div");c.className="cover-box";
  if(book.cover){const img=document.createElement("img");img.loading="lazy";img.src=book.cover;img.alt=value(book,"title");c.appendChild(img);}else{const n=document.createElement("span");n.className="no-cover";n.textContent="尚無封面";c.appendChild(n);}
