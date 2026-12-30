@@ -205,3 +205,26 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:30px 16px 36p
 .detail-comments .rich-content a{color:#72784d;text-decoration:underline;text-underline-offset:2px}
 .detail-comments .rich-content code{font-size:.92em;background:#efeddf;padding:.1em .3em;border-radius:3px}
 .detail-comments .rich-content hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+
+
+/* V7 publisher defaults: theme and font */
+html[data-theme="dark"]{
+ --ink:#e8e3d5;--muted:#aaa38f;--paper:#20221d;--paper-deep:#303329;
+ --card:#2b2e26;--line:#515442;--accent:#aeb88a;--accent-dark:#c5d09a;
+ --accent-soft:#3a3e30;--shadow:0 5px 18px rgba(0,0,0,.22);
+ color-scheme:dark;
+}
+html[data-theme="dark"] body{background-color:var(--paper);background-image:none;color:var(--ink)}
+html[data-theme="dark"] .hero{background:linear-gradient(110deg,#292d23,#333629)}
+html[data-theme="dark"] .hero h1,html[data-theme="dark"] .library-heading h2,
+html[data-theme="dark"] .section-heading h2{color:var(--ink)}
+html[data-theme="dark"] input,html[data-theme="dark"] select,
+html[data-theme="dark"] .page-btn,html[data-theme="dark"] .settings-button,
+html[data-theme="dark"] .dialog-close{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .book-card,html[data-theme="dark"] .recent-panel,
+html[data-theme="dark"] .settings-dialog,html[data-theme="dark"] .book-dialog{background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .pill,html[data-theme="dark"] .detail-tag{background:var(--accent-soft);color:var(--accent-dark);border-color:var(--line)}
+body[data-font="system"]{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
+body[data-font="system"] h1,body[data-font="system"] .book-title,
+body[data-font="system"] .dialog-title,body[data-font="system"] .library-heading h2,
+body[data-font="system"] .section-heading h2{font-family:inherit}

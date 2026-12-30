@@ -5,5 +5,13 @@
   "recentReadTitle": "最近讀完",
   "pageSize": 30,
   "recentCount": 5,
-  "sort": "added"
+  "sort": "added",
+  "theme": "light",
+  "font": "wenkai",
+  "showRecentAdded": true,
+  "showRecentRead": true,
+  "showRating": true,
+  "showPublisher": true,
+  "showPubdate": true,
+  "sortDirection": "desc"
 }

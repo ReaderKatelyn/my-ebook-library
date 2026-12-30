@@ -3,7 +3,10 @@ let allBooks = [], currentPage = 1, pageSize = 30;
 let DEFAULTS = {
   siteTitle: "我的藏書目錄", readLabel: "已閱讀",
   recentAddedTitle: "最近加入", recentReadTitle: "最近讀完",
-  pageSize: "30", recentCount: "5", sort: "added"
+  pageSize: "30", recentCount: "5", sort: "added",
+  theme: "light", font: "wenkai", showRecentAdded: true,
+  showRecentRead: true, showRating: true, showPublisher: true,
+  showPubdate: true, sortDirection: "desc"
 };
 const languageNames = {zho:"中文",chi:"中文",eng:"英文",jpn:"日文",kor:"韓文"};
 const value = (b,k) => (b[k] || "").trim();
@@ -89,99 +92,121 @@ function getSetting(k,f){try{return localStorage.getItem("calibre-booksite-v6-"+
 function addOptions(el,vals,formatter=x=>x){[...new Set(vals.filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant")).forEach(x=>{const o=document.createElement("option");o.value=x;o.textContent=formatter(x);el.appendChild(o);});}
 function setStats(){ $("total-count").textContent=allBooks.length.toLocaleString();$("stat-total").textContent=allBooks.length.toLocaleString();$("stat-read").textContent=allBooks.filter(b=>value(b,"read_date")).length.toLocaleString();$("stat-platforms").textContent=new Set(allBooks.map(b=>value(b,"platform")).filter(Boolean)).size;$("stat-tags").textContent=new Set(allBooks.flatMap(b=>splitTags(value(b,"tags")))).size; }
 function applySettings(){
- const s=getSettings(); document.title=s.siteTitle; $("site-title").textContent=s.siteTitle;
+ const s=getSettings();
+ document.documentElement.dataset.theme=s.theme==="dark"?"dark":"light";
+ document.body.dataset.font=s.font==="system"?"system":"wenkai";
+ $("recent-added-panel").hidden=s.showRecentAdded===false;
+ $("recent-read-panel").hidden=s.showRecentRead===false;
+ document.title=s.siteTitle; $("site-title").textContent=s.siteTitle;
  $("stat-read-label").textContent=s.readLabel; $("read-filter").options[1].textContent=s.readLabel;
  $("recent-added-title").textContent=s.recentAddedTitle; $("recent-read-title").textContent=s.recentReadTitle;
 }
 
  function renderRichContent(container, raw){
-  // Normalize escaped HTML sometimes found in Calibre descriptions.
-  const original=String(raw||"")
+  let original=String(raw||"")
+    .replace(/\\r\\n|\\n|\\r/g,"\n")
     .replace(/\r\n?/g,"\n")
-    .replace(/\\([<>])/g,"$1")
     .trim();
-  const hasMarkup=/<(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(original)
-    || /&lt;\/?(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(original);
-  const decodedMarkup=hasMarkup
-    ? original.replace(/&lt;(?=\/?(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b)/gi,"<").replace(/&gt;/gi,">")
-    : original;
-  const source=hasMarkup?decodedMarkup:original
-    .replace(/(?:\u00a0[ \t]*){2,}/g,"\n\n")
-    .replace(/ {3,}/g,"\n\n");
-  if(!source)return;
+  if(!original)return;
+
+  const hasMarkup=/<(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(original);
+  let source=original;
+  if(!hasMarkup){
+    // Calibre CSV comments often use repeated spaces instead of real newlines.
+    // Convert those separators to a single newline; ordinary paragraph lines
+    // are merged again below, while structural markers remain independently parseable.
+    source=source
+      .replace(/[ \t]{2,}/g,"\n")
+      .replace(/([^\n])\s*(#{1,6}\s+)/g,"$1\n$2")
+      .replace(/([^\n])\s*(▋)/g,"$1\n$2")
+      .replace(/([^\n])\s*(>)/g,"$1\n$2")
+      .replace(/([^\n])\s*(◆)/g,"$1\n$2")
+      .replace(/([^\n])\s*(\*\*(?:自序|作者簡介|譯者簡介|第[一二三四五六七八九十百]+章|結論)[^*]*\*\*)/g,"$1\n$2");
+  }
+
   const hasHtml=/<(?:div|p|br|h[1-6]|ul|ol|li|strong|em|b|i|blockquote)\b/i.test(source);
   const allowed=new Set(["DIV","P","BR","H1","H2","H3","H4","H5","H6","UL","OL","LI","STRONG","B","EM","I","BLOCKQUOTE","A","HR","PRE","CODE"]);
   const safeHref=u=>/^https?:\/\//i.test(u||"") || /^mailto:/i.test(u||"");
   function inline(parent,s){
-   const re=/(\*\*[\s\S]+?\*\*|__[\s\S]+?__|(?<!\*)\*[^*\n]+\*(?!\*)|(?<!_)_[^_\n]+_(?!_)|`[^`\n]+`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\))/g;
-   let last=0,m;
-   while((m=re.exec(s))){
-    if(m.index>last)parent.appendChild(document.createTextNode(s.slice(last,m.index)));
-    const token=m[0];let el;
-    if(token.startsWith("**")||token.startsWith("__")){el=document.createElement("strong");el.textContent=token.slice(2,-2);}
-    else if(token.startsWith("*")||token.startsWith("_")){el=document.createElement("em");el.textContent=token.slice(1,-1);}
-    else if(token.startsWith("`")){el=document.createElement("code");el.textContent=token.slice(1,-1);}
-    else {el=document.createElement("a");el.textContent=m[2];el.href=m[3];el.target="_blank";el.rel="noopener noreferrer";}
-    parent.appendChild(el);last=re.lastIndex;
-   }
-   if(last<s.length)parent.appendChild(document.createTextNode(s.slice(last)));
+    const re=/(\*\*[\s\S]+?\*\*|__[\s\S]+?__|(?<!\*)\*[^*\n]+\*(?!\*)|(?<!_)_[^_\n]+_(?!_)|`[^`\n]+`|\[([^\]]+)\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\))/g;
+    let last=0,m;
+    while((m=re.exec(s))){
+      if(m.index>last)parent.appendChild(document.createTextNode(s.slice(last,m.index)));
+      const token=m[0];let el;
+      if(token.startsWith("**")||token.startsWith("__")){el=document.createElement("strong");el.textContent=token.slice(2,-2);}
+      else if(token.startsWith("*")||token.startsWith("_")){el=document.createElement("em");el.textContent=token.slice(1,-1);}
+      else if(token.startsWith("`")){el=document.createElement("code");el.textContent=token.slice(1,-1);}
+      else {el=document.createElement("a");el.textContent=m[2];el.href=m[3];el.target="_blank";el.rel="noopener noreferrer";}
+      parent.appendChild(el);last=re.lastIndex;
+    }
+    if(last<s.length)parent.appendChild(document.createTextNode(s.slice(last)));
   }
+
   if(hasHtml && typeof DOMParser!=="undefined"){
-   const parsed=new DOMParser().parseFromString(source,"text/html");
-
-   // Calibre sometimes exports an entire description as one <p>, using repeated
-   // non-breaking spaces as paragraph separators. Restore those boundaries before
-   // copying the safe HTML tree; keep ordinary single spaces untouched.
-   parsed.body.querySelectorAll("p").forEach(node=>{
-    if([...node.children].some(child=>!["BR"].includes(child.tagName))) return;
-    const text=node.textContent||"";
-    const parts=text
-      .replace(/\u00a0/g,"\u00a0")
-      .split(/(?:\u00a0[ \t]*){2,}|[ \t]{3,}|\s*\n\s*\n\s*/g)
-      .map(part=>part.trim()).filter(Boolean);
-    if(parts.length<2) return;
-    const fragment=document.createDocumentFragment();
-    parts.forEach(part=>{
-     if(/^▋/.test(part)){
-      const h=document.createElement("h3");h.textContent=part.replace(/^▋\s*/,"");fragment.appendChild(h);
-     }else{
-      const p=document.createElement("p");p.textContent=part;fragment.appendChild(p);
-     }
-    });
-    node.replaceWith(fragment);
-   });
-
-   function copyChildren(from,to){
-    [...from.childNodes].forEach(node=>{
-     if(node.nodeType===3){to.appendChild(document.createTextNode(node.nodeValue));return;}
-     if(node.nodeType!==1)return;
-     const tag=node.tagName;
-     if(!allowed.has(tag)){copyChildren(node,to);return;}
-     const el=document.createElement(tag.toLowerCase());
-     if(tag==="A"){const href=node.getAttribute("href");if(safeHref(href)){el.href=href;el.target="_blank";el.rel="noopener noreferrer";}}
-     copyChildren(node,el);to.appendChild(el);
-    });
-   }
-   copyChildren(parsed.body,container);
-   return;
+    const parsed=new DOMParser().parseFromString(source,"text/html");
+    function copyChildren(from,to){
+      [...from.childNodes].forEach(node=>{
+        if(node.nodeType===3){to.appendChild(document.createTextNode(node.nodeValue));return;}
+        if(node.nodeType!==1)return;
+        const tag=node.tagName;
+        if(!allowed.has(tag)){copyChildren(node,to);return;}
+        const el=document.createElement(tag.toLowerCase());
+        if(tag==="A"){const href=node.getAttribute("href");if(safeHref(href)){el.href=href;el.target="_blank";el.rel="noopener noreferrer";}}
+        copyChildren(node,el);to.appendChild(el);
+      });
+    }
+    copyChildren(parsed.body,container);
+    return;
   }
+
   const lines=source.split("\n");
-  let paragraph=[],list=null;
-  const flush=()=>{if(!paragraph.length)return;const p=document.createElement("p");inline(p,paragraph.join(" "));container.appendChild(p);paragraph=[];};
+  let paragraph=[],list=null,quote=null;
+  const flush=()=>{
+    if(!paragraph.length)return;
+    const p=document.createElement("p");inline(p,paragraph.join(" "));
+    container.appendChild(p);paragraph=[];
+  };
+  const closeList=()=>{list=null;};
+  const closeQuote=()=>{quote=null;};
   lines.forEach(line=>{
-   const t=line.trim();
-   if(!t){flush();if(list){list=null;}return;}
-   const heading=t.match(/^(#{1,6})\s+(.+)$/);
-   if(heading){flush();list=null;const h=document.createElement("h"+Math.min(4,heading[1].length));inline(h,heading[2]);container.appendChild(h);return;}
-   const item=t.match(/^[-*+]\s+(.+)$/);
-   if(item){flush();if(!list){list=document.createElement("ul");container.appendChild(list);}const li=document.createElement("li");inline(li,item[1]);list.appendChild(li);return;}
-   if(list)list=null;
-   if(paragraph.length && / {2,}$/.test(paragraph[paragraph.length-1])){const p=document.createElement("p");paragraph.forEach((part,i)=>{if(i)p.appendChild(document.createElement("br"));inline(p,part.trimEnd());});container.appendChild(p);paragraph=[];}
-   paragraph.push(line.trim());
+    const t=line.trim();
+    if(!t){flush();closeList();closeQuote();return;}
+
+    const heading=t.match(/^(#{1,6})\s+(.+)$/);
+    if(heading){flush();closeList();closeQuote();const h=document.createElement("h"+Math.min(4,heading[1].length));inline(h,heading[2]);container.appendChild(h);return;}
+    if(/^▋/.test(t)){flush();closeList();closeQuote();const h=document.createElement("h3");inline(h,t.replace(/^▋\s*/,""));container.appendChild(h);return;}
+
+    const chapter=t.match(/^\*\*((?:自序|作者簡介|譯者簡介|第[一二三四五六七八九十百]+章|結論)[^*]*)\*\*(?:\s+(.*))?$/);
+    if(chapter){
+      flush();closeList();closeQuote();
+      const h=document.createElement("h4");inline(h,chapter[1]);container.appendChild(h);
+      if(chapter[2]){const p=document.createElement("p");inline(p,chapter[2]);container.appendChild(p);}
+      return;
+    }
+
+    if(/^>/.test(t)){
+      flush();closeList();
+      if(!quote){quote=document.createElement("blockquote");container.appendChild(quote);}
+      const p=document.createElement("p");inline(p,t.replace(/^>\s?/,""));quote.appendChild(p);
+      return;
+    }
+    if(/^◆/.test(t)){
+      flush();closeQuote();
+      if(!list){list=document.createElement("ul");container.appendChild(list);}
+      const li=document.createElement("li");inline(li,t.replace(/^◆\s*/,""));list.appendChild(li);
+      return;
+    }
+    const item=t.match(/^[-*+]\s+(.+)$/);
+    if(item){
+      flush();closeQuote();
+      if(!list){list=document.createElement("ul");container.appendChild(list);}
+      const li=document.createElement("li");inline(li,item[1]);list.appendChild(li);return;
+    }
+
+    closeList();closeQuote();paragraph.push(t);
   });
   flush();
- }
-
+}
 function openBook(book){
  const dialog=$("book-dialog"),root=$("dialog-content");root.replaceChildren();
  const body=document.createElement("div");body.className="dialog-body";const coverCol=document.createElement("div");
@@ -198,7 +223,8 @@ function openBook(book){
   });
  }else author.textContent="作者未記載";
  const dl=document.createElement("dl");dl.className="detail-list";
- const fields=[["出版社",value(book,"publisher")],["ISBN",value(book,"isbn")],["出版日期",safeDate(value(book,"pubdate"))],["收藏平台",value(book,"platform")],["語言",value(book,"languages").split(",").map(x=>languageNames[x.trim()]||x.trim()).filter(Boolean).join("、")],["閱讀日期",safeDate(value(book,"read_date"))],["加入書庫",safeDate(value(book,"added"))],["評分",value(book,"rating")?`${"★".repeat(Math.max(0,Math.min(5,Number(value(book,"rating")))))}${"☆".repeat(Math.max(0,5-Math.min(5,Number(value(book,"rating")))))}`:""],["系列",value(book,"series")?`${value(book,"series")}${value(book,"series_index")?`（${value(book,"series_index")}）`:""}`:""],["格式",value(book,"formats").toUpperCase()]].filter(x=>x[1]);
+ const settings=getSettings();
+  const fields=[["出版社",settings.showPublisher!==false?value(book,"publisher"):""],["ISBN",value(book,"isbn")],["出版日期",settings.showPubdate!==false?safeDate(value(book,"pubdate")):""],["收藏平台",value(book,"platform")],["語言",value(book,"languages").split(",").map(x=>languageNames[x.trim()]||x.trim()).filter(Boolean).join("、")],["閱讀日期",safeDate(value(book,"read_date"))],["加入書庫",safeDate(value(book,"added"))],["評分",settings.showRating!==false&&value(book,"rating")?`${"★".repeat(Math.max(0,Math.min(5,Number(value(book,"rating")))))}${"☆".repeat(Math.max(0,5-Math.min(5,Number(value(book,"rating")))))}`:""],["系列",value(book,"series")?`${value(book,"series")}${value(book,"series_index")?`（${value(book,"series_index")}）`:""}`:""],["格式",value(book,"formats").toUpperCase()]].filter(x=>x[1]);
  fields.forEach(([k,v])=>{
   const dt=document.createElement("dt");dt.textContent=k;
   const dd=document.createElement("dd");
@@ -256,11 +282,12 @@ function filteredBooks(){
  }else{
   list.sort((a,b)=>s==="author"?value(a,"authors").localeCompare(value(b,"authors"),"zh-Hant"):s==="added"?value(b,"added").localeCompare(value(a,"added")):s==="read"?value(b,"read_date").localeCompare(value(a,"read_date")):s==="rating"?Number(value(b,"rating")||0)-Number(value(a,"rating")||0):value(a,"title").localeCompare(value(b,"title"),"zh-Hant"));
  }
+ if(getSettings().sortDirection==="asc" && !activeQuickFilter.series) list.reverse();
  return list;
 }
 function makeCard(book){const b=document.createElement("button");b.type="button";b.className="book-card";const c=document.createElement("div");c.className="cover-box";
  if(book.cover){const img=document.createElement("img");img.loading="lazy";img.src=book.cover;img.alt=value(book,"title");c.appendChild(img);}else{const n=document.createElement("span");n.className="no-cover";n.textContent="尚無封面";c.appendChild(n);}
- const t=document.createElement("div");t.className="book-title";t.textContent=value(book,"title")||"（未命名）";const a=document.createElement("div");a.className="book-author";a.textContent=value(book,"authors");const m=document.createElement("div");m.className="book-meta";m.textContent=[value(book,"publisher"),value(book,"platform")].filter(Boolean).join(" · ");const pills=document.createElement("div");pills.className="pills";splitTags(value(book,"tags")).slice(0,3).forEach(tag=>{const x=document.createElement("span");x.className="pill";x.textContent=tag;pills.appendChild(x);});b.append(c,t,a,m,pills);b.addEventListener("click",()=>openBook(book));return b;}
+ const t=document.createElement("div");t.className="book-title";t.textContent=value(book,"title")||"（未命名）";const a=document.createElement("div");a.className="book-author";a.textContent=value(book,"authors");const m=document.createElement("div");m.className="book-meta";m.textContent=[getSettings().showPublisher!==false?value(book,"publisher"):"",value(book,"platform")].filter(Boolean).join(" · ");const pills=document.createElement("div");pills.className="pills";splitTags(value(book,"tags")).slice(0,3).forEach(tag=>{const x=document.createElement("span");x.className="pill";x.textContent=tag;pills.appendChild(x);});b.append(c,t,a,m,pills);b.addEventListener("click",()=>openBook(book));return b;}
 function renderPagination(total){const root=$("pagination");root.replaceChildren();if(total<=1)return;const add=(label,p,disabled=false,active=false)=>{const b=document.createElement("button");b.type="button";b.className="page-btn"+(active?" active":"");b.textContent=label;b.disabled=disabled;b.addEventListener("click",()=>{currentPage=p;renderBooks(true);});root.appendChild(b);};add("‹",Math.max(1,currentPage-1),currentPage===1);let pages=total<=7?Array.from({length:total},(_,i)=>i+1):[1,...(currentPage>3?["…"]:[]),...Array.from({length:Math.min(5,total-2)},(_,i)=>Math.max(2,Math.min(total-5,currentPage-2))+i),...(currentPage<total-2?["…"]:[]),total];let seen=new Set();pages.forEach(p=>{if(p==="…"){const s=document.createElement("span");s.className="page-ellipsis";s.textContent="…";root.appendChild(s);}else if(!seen.has(p)){seen.add(p);add(String(p),p,false,p===currentPage);}});add("›",Math.min(total,currentPage+1),currentPage===total);}
 function renderBooks(scroll=false){const list=filteredBooks(),pages=Math.max(1,Math.ceil(list.length/pageSize));currentPage=Math.min(currentPage,pages);const start=(currentPage-1)*pageSize,visible=list.slice(start,start+pageSize);$("result-count").textContent=`符合條件 ${list.length.toLocaleString()} 本`;$("page-summary").textContent=list.length?`顯示第 ${start+1}–${Math.min(start+pageSize,list.length)} 本，共 ${list.length} 本`:"目前沒有符合條件的書籍";const root=$("books");root.replaceChildren();const frag=document.createDocumentFragment();visible.forEach(b=>frag.appendChild(makeCard(b)));root.appendChild(frag);$("empty").hidden=list.length!==0;renderPagination(pages);if(scroll)$("library").scrollIntoView({behavior:"smooth",block:"start"});}
 function resetPage(){currentPage=1;renderBooks();}
@@ -278,7 +305,15 @@ async function loadPublicDefaults(){
    recentReadTitle:String(data.recentReadTitle||"最近讀完"),
    pageSize:String([30,50,100].includes(Number(data.pageSize))?data.pageSize:30),
    recentCount:String([4,5,8,10].includes(Number(data.recentCount))?data.recentCount:5),
-    sort:["title","author","added","read","rating"].includes(data.sort)?data.sort:"added"
+    sort:["title","author","added","read","rating"].includes(data.sort)?data.sort:"added",
+    theme:data.theme==="dark"?"dark":"light",
+    font:data.font==="system"?"system":"wenkai",
+    showRecentAdded:data.showRecentAdded!==false,
+    showRecentRead:data.showRecentRead!==false,
+    showRating:data.showRating!==false,
+    showPublisher:data.showPublisher!==false,
+    showPubdate:data.showPubdate!==false,
+    sortDirection:data.sortDirection==="asc"?"asc":"desc"
   };
  }catch(error){
   console.warn("網站預設設定載入失敗，改用內建預設值。",error);
